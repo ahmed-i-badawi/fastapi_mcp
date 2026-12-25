@@ -633,16 +633,18 @@ class FastApiMCP:
         entry = self.resource_map.get(base_uri)
         path: Optional[str] = None
         if entry is not None:
-            path = entry["path"]
+            path = entry.get("path")
         else:
             for pattern, tmpl_entry in self._resource_template_matchers:
                 match = pattern.match(base_uri)
                 if match:
                     entry = tmpl_entry
-                    path = tmpl_entry["path"]
+                    tmpl_path = tmpl_entry.get("path")
+                    if not isinstance(tmpl_path, str):
+                        raise ValueError(f"Resource template {uri_str} is missing a valid path")
                     for param_name, param_val in match.groupdict().items():
-                        assert path is not None
-                        path = path.replace(f"{{{param_name}}}", param_val)
+                        tmpl_path = tmpl_path.replace(f"{{{param_name}}}", param_val)
+                    path = tmpl_path
                     break
 
         if entry is None or path is None:
@@ -657,7 +659,7 @@ class FastApiMCP:
         response = await self._request(client, "get", path, query_params, headers, None)
 
         if 400 <= response.status_code < 600:
-            raise Exception(
+            raise RuntimeError(
                 f"Error reading resource {uri_str}. Status code: {response.status_code}. Response: {response.text}"
             )
 

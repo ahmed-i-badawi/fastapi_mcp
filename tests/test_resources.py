@@ -127,3 +127,30 @@ async def test_mcp_server_resource_handlers_registered():
         )
     )
     assert json.loads(read_res.root.contents[0].text) == {"id": 7, "auth": None}
+
+
+@pytest.mark.asyncio
+async def test_read_resource_http_error_raises_runtime_error():
+    app = FastAPI(title="Error Resource App")
+
+    @app.get("/broken/{item_id}", operation_id="get_broken")
+    async def get_broken(item_id: int):
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail=f"missing {item_id}")
+
+    mcp = FastApiMCP(app, resource_operations=["get_broken"])
+    with pytest.raises(RuntimeError, match="Status code: 404"):
+        await mcp._read_api_resource(mcp._http_client, AnyUrl("fastapi:///broken/99"))
+
+
+@pytest.mark.asyncio
+async def test_read_template_resource_missing_path_raises_value_error():
+    app = _make_app()
+    mcp = FastApiMCP(app, resource_operations=["get_item"])
+    pattern, details = mcp._resource_template_matchers[0]
+    details["path"] = None
+    mcp._resource_template_matchers[0] = (pattern, details)
+
+    with pytest.raises(ValueError, match="missing a valid path"):
+        await mcp._read_api_resource(mcp._http_client, AnyUrl("fastapi:///items/1"))
